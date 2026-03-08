@@ -1,46 +1,47 @@
-import type React from "react"
-import { Inter as FontSans } from "next/font/google"
-import { Toaster } from "sonner"
-import { Sidebar } from "@/components/sidebar"
-import Header from "@/components/header"
-import { ErrorBoundary } from "@/components/error-boundary"
-import dynamic from 'next/dynamic'
-import { Providers } from "./providers"
+import type React from "react";
+import type { Metadata, Viewport } from "next";
+import { Inter as FontSans } from "next/font/google";
+import { Toaster } from "sonner";
+import { Providers } from "./providers";
+import { DBInitializer } from "@/components/db-initializer";
+import { BottomNav } from "@/components/bottom-nav";
+import { DesktopNav } from "@/components/desktop-nav";
 
-import "./globals.css"
+import "./globals.css";
 
-export const metadata = {
-  title: "Fitness Buddy - Your Social Fitness Companion",
-  description: "Connect with fitness buddies, get personalized workout plans, and track your progress",
-}
+export const metadata: Metadata = {
+  title: "Fitness Buddy",
+  description: "Offline workout tracker",
+  manifest: "/manifest.json",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#09090b",
+};
 
 const fontSans = FontSans({
   subsets: ["latin"],
   variable: "--font-sans",
-})
+});
 
 export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className="dark">
+    <html lang="en" suppressHydrationWarning>
       <body className={`font-sans antialiased ${fontSans.variable}`}>
         <Providers>
-          <ErrorBoundary>
-            <div className="min-h-screen flex flex-col">
-              <Header />
-              <div className="flex flex-1">
-                <Sidebar />
-                <main className="flex-1">{children}</main>
-              </div>
-            </div>
-          </ErrorBoundary>
+          <DBInitializer />
+          <div className="flex min-h-screen">
+            <DesktopNav />
+            <main className="flex-1 pb-16 md:pb-0">{children}</main>
+          </div>
+          <BottomNav />
           <Toaster richColors position="top-right" />
         </Providers>
       </body>
     </html>
-  )
+  );
 }
-

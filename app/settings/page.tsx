@@ -1,382 +1,168 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { toast } from "sonner"
-import { useTheme } from "next-themes"
+import { useState, useEffect } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "@/lib/db";
+import { exportData, importData } from "@/lib/data-transfer";
+import { toast } from "sonner";
+import { useTheme } from "next-themes";
+import { Download, Upload, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Bell,
-  User,
-  Lock,
-  Globe,
-  Moon,
-  Sun,
-  Smartphone,
-  Activity,
-  Shield,
-} from "lucide-react"
-
-interface UserSettings {
-  email: string
-  notifications: {
-    email: boolean
-    push: boolean
-    challenges: boolean
-  }
-  preferences: {
-    theme: string
-    language: string
-    units: string
-  }
-  privacy: {
-    profileVisibility: string
-    activitySharing: boolean
-    showProgress: boolean
-  }
-  wearables: {
-    fitbit: boolean
-    appleHealth: boolean
-    googleFit: boolean
-  }
-}
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 
 export default function SettingsPage() {
-  const { theme, setTheme } = useTheme()
-  
-  const [settings, setSettings] = useState<UserSettings>({
-    email: "user@example.com",
-    notifications: {
-      email: true,
-      push: true,
-      challenges: true,
-    },
-    preferences: {
-      theme: theme || "dark",
-      language: "en",
-      units: "metric",
-    },
-    privacy: {
-      profileVisibility: "public",
-      activitySharing: true,
-      showProgress: true,
-    },
-    wearables: {
-      fitbit: false,
-      appleHealth: false,
-      googleFit: false,
-    },
-  })
+  const { theme, setTheme } = useTheme();
+  const settings = useLiveQuery(() => db.settings.toArray());
+  const [name, setName] = useState("");
+  const [weightUnit, setWeightUnit] = useState<"kg" | "lbs">("kg");
+  const [clearOpen, setClearOpen] = useState(false);
 
-  const handleSaveSettings = () => {
-    toast.success("Profile updated", {
-        description: "Your profile information has been successfully updated.",
-      })
+  useEffect(() => {
+    if (settings?.[0]) {
+      setName(settings[0].name ?? "");
+      setWeightUnit(settings[0].weightUnit ?? "kg");
+    }
+  }, [settings]);
+
+  async function saveSettings() {
+    const existing = settings?.[0];
+    if (existing?.id) {
+      await db.settings.update(existing.id, { name, weightUnit, theme: (theme as "dark" | "light" | "system") ?? "system" });
+    } else {
+      await db.settings.add({ name, weightUnit, theme: (theme as "dark" | "light" | "system") ?? "system" });
+    }
+    toast.success("Settings saved");
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const result = await importData(file);
+    if (result.success) toast.success(result.message);
+    else toast.error(result.message);
+    e.target.value = "";
+  }
+
+  async function clearAll() {
+    await Promise.all([db.workoutPlans.clear(), db.workoutLogs.clear(), db.settings.clear()]);
+    setClearOpen(false);
+    toast.success("All data cleared");
   }
 
   return (
-    <div className="container py-8">
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and preferences
-          </p>
-        </div>
+    <div className="p-4 max-w-2xl mx-auto space-y-5">
+      <h1 className="text-2xl font-bold pt-4">Settings</h1>
 
-        <div className="grid gap-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center space-x-2">
-                <User className="h-5 w-5" />
-                <CardTitle>Account Settings</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  value={settings.email}
-                  onChange={(e) =>
-                    setSettings({ ...settings, email: e.target.value })
-                  }
-                />
-              </div>
-              <Button onClick={handleSaveSettings}>Save Changes</Button>
-            </CardContent>
-          </Card>
+      {/* Profile */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Profile</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div>
+            <Label htmlFor="name">Name</Label>
+            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="mt-1.5" />
+          </div>
+        </CardContent>
+      </Card>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center space-x-2">
-                <Bell className="h-5 w-5" />
-                <CardTitle>Notifications</CardTitle>
-              </div>
-              <CardDescription>Configure your notification preferences</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="email-notifications">Email Notifications</Label>
-                <Switch
-                  id="email-notifications"
-                  checked={settings.notifications.email}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      notifications: { ...settings.notifications, email: checked },
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="push-notifications">Push Notifications</Label>
-                <Switch
-                  id="push-notifications"
-                  checked={settings.notifications.push}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      notifications: { ...settings.notifications, push: checked },
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="challenge-notifications">Challenge Updates</Label>
-                <Switch
-                  id="challenge-notifications"
-                  checked={settings.notifications.challenges}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      notifications: {
-                        ...settings.notifications,
-                        challenges: checked,
-                      },
-                    })
-                  }
-                />
-              </div>
-
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center space-x-2">
-                <Globe className="h-5 w-5" />
-                <CardTitle>Preferences</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Theme</Label>
-                <div className="flex items-center space-x-2">
-                  <Select
-                    value={settings.preferences.theme}
-                    onValueChange={(value) => {
-                      setSettings({
-                        ...settings,
-                        preferences: { ...settings.preferences, theme: value },
-                      })
-                      setTheme(value)
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="light">
-                        <div className="flex items-center">
-                          <Sun className="mr-2 h-4 w-4" />
-                          Light
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="dark">
-                        <div className="flex items-center">
-                          <Moon className="mr-2 h-4 w-4" />
-                          Dark
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="system">System</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Language</Label>
-                <Select
-                  value={settings.preferences.language}
-                  onValueChange={(value) =>
-                    setSettings({
-                      ...settings,
-                      preferences: { ...settings.preferences, language: value },
-                    })
-                  }
+      {/* Preferences */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Preferences</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label>Weight Unit</Label>
+            <div className="flex gap-2 mt-1.5">
+              {(["kg", "lbs"] as const).map((u) => (
+                <button
+                  key={u}
+                  onClick={() => setWeightUnit(u)}
+                  className={`flex-1 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                    weightUnit === u ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="en">English</SelectItem>
-                    <SelectItem value="es">Spanish</SelectItem>
-                    <SelectItem value="fr">French</SelectItem>
-                    <SelectItem value="de">German</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Units</Label>
-                <Select
-                  value={settings.preferences.units}
-                  onValueChange={(value) =>
-                    setSettings({
-                      ...settings,
-                      preferences: { ...settings.preferences, units: value },
-                    })
-                  }
+                  {u}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <Label>Theme</Label>
+            <div className="flex gap-2 mt-1.5">
+              {(["light", "dark", "system"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTheme(t)}
+                  className={`flex-1 py-2 rounded-lg border text-sm font-medium transition-colors capitalize ${
+                    theme === t ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="metric">Metric (kg, km)</SelectItem>
-                    <SelectItem value="imperial">Imperial (lb, mi)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center space-x-2">
-                <Shield className="h-5 w-5" />
-                <CardTitle>Privacy</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Profile Visibility</Label>
-                <Select
-                  value={settings.privacy.profileVisibility}
-                  onValueChange={(value) =>
-                    setSettings({
-                      ...settings,
-                      privacy: { ...settings.privacy, profileVisibility: value },
-                    })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="public">Public</SelectItem>
-                    <SelectItem value="friends">Friends Only</SelectItem>
-                    <SelectItem value="private">Private</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+      <Button className="w-full" onClick={saveSettings}>Save Settings</Button>
 
-              <div className="flex items-center justify-between">
-                <Label htmlFor="activity-sharing">Activity Sharing</Label>
-                <Switch
-                  id="activity-sharing"
-                  checked={settings.privacy.activitySharing}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      privacy: { ...settings.privacy, activitySharing: checked },
-                    })
-                  }
-                />
-              </div>
+      {/* Data */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Data</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Button variant="outline" className="w-full" onClick={exportData}>
+            <Download className="h-4 w-4 mr-2" />
+            Export Backup
+          </Button>
+          <div>
+            <input
+              type="file"
+              accept=".json"
+              id="import-file"
+              className="hidden"
+              onChange={handleImport}
+            />
+            <Button variant="outline" className="w-full" onClick={() => document.getElementById("import-file")?.click()}>
+              <Upload className="h-4 w-4 mr-2" />
+              Import Backup
+            </Button>
+          </div>
+          <Button variant="destructive" className="w-full" onClick={() => setClearOpen(true)}>
+            <Trash2 className="h-4 w-4 mr-2" />
+            Clear All Data
+          </Button>
+        </CardContent>
+      </Card>
 
-              <div className="flex items-center justify-between">
-                <Label htmlFor="show-progress">Show Progress</Label>
-                <Switch
-                  id="show-progress"
-                  checked={settings.privacy.showProgress}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      privacy: { ...settings.privacy, showProgress: checked },
-                    })
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center space-x-2">
-                <Smartphone className="h-5 w-5" />
-                <CardTitle>Connected Devices</CardTitle>
-              </div>
-              <CardDescription>
-                Connect your fitness tracking devices
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Activity className="h-5 w-5" />
-                  <Label>Fitbit</Label>
-                </div>
-                <Switch
-                  checked={settings.wearables.fitbit}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      wearables: { ...settings.wearables, fitbit: checked },
-                    })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Activity className="h-5 w-5" />
-                  <Label>Apple Health</Label>
-                </div>
-                <Switch
-                  checked={settings.wearables.appleHealth}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      wearables: { ...settings.wearables, appleHealth: checked },
-                    })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Activity className="h-5 w-5" />
-                  <Label>Google Fit</Label>
-                </div>
-                <Switch
-                  checked={settings.wearables.googleFit}
-                  onCheckedChange={(checked: boolean) =>
-                    setSettings({
-                      ...settings,
-                      wearables: { ...settings.wearables, googleFit: checked },
-                    })
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      <Dialog open={clearOpen} onOpenChange={setClearOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Clear All Data?</DialogTitle>
+            <DialogDescription>
+              This will permanently delete all your workout plans, logs, and settings. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setClearOpen(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={clearAll}>Clear Everything</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
-  )
+  );
 }
